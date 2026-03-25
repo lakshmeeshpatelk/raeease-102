@@ -1,35 +1,40 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { CATEGORIES } from '@/lib/categories';
-import { PRODUCTS_BY_CATEGORY } from '@/lib/mockData';
+import { createAdminClient } from '@/lib/supabaseServer';
 import CollectionPageClient from './CollectionPageClient';
 
 interface Props { params: Promise<{ slug: string }> }
 
 export async function generateStaticParams() {
-  return CATEGORIES.map(c => ({ slug: c.slug }));
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from('categories').select('slug').eq('is_active', true);
+  return (data ?? []).map(c => ({ slug: c.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const category = CATEGORIES.find(c => c.slug === slug);
-  if (!category) return { title: 'Collection Not Found — Rare Ease' };
-
-  const title = `${category.name} — Rare Ease`;
-  const desc  = category.description ?? `Shop ${category.name} from Rare Ease — premium streetwear made in India.`;
-
-  return {
-    title,
-    description: desc,
-    openGraph: { title, description: desc, type: 'website', images: [{ url: '/og-image.jpg', width: 1200, height: 630 }] },
-    twitter: { card: 'summary_large_image', title, description: desc },
-  };
+  const supabase = createAdminClient();
+  const { data: cat } = await supabase
+    .from('categories').select('*').eq('slug', slug).single();
+  if (!cat) return { title: 'Collection Not Found — Rare Ease' };
+  return { title: `${cat.name} — Rare Ease`, description: cat.description };
 }
 
 export default async function CollectionPage({ params }: Props) {
   const { slug } = await params;
-  const category = CATEGORIES.find(c => c.slug === slug);
+  const supabase = createAdminClient();
+
+  const { data: category } = await supabase
+    .from('categories').select('*').eq('slug', slug).single();
   if (!category) notFound();
-  const products = (PRODUCTS_BY_CATEGORY[category.id] ?? []).filter((p) => p.is_active);
-  return <CollectionPageClient category={category} products={products} />;
+
+  const { data: products } = await supabase
+    .from('products')
+    .select(`*, media:product_media(*), variants(*), inventory(*)`)
+    .eq('category_id', category.id)
+    .eq('is_active', true)
+    .order('created_at', { ascending: false });
+
+  return <CollectionPageClient category={category} products={products ?? []} />;
 }

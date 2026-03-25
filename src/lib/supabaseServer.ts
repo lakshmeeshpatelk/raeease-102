@@ -1,25 +1,33 @@
-// ── FRONTEND-ONLY STUB ────────────────────────────────────────────
-// Supabase server client is disabled until backend is wired up.
-// All operations return safe no-op responses.
-// ─────────────────────────────────────────────────────────────────
-
-const mockQuery: Record<string, (...args: unknown[]) => unknown> = {};
-mockQuery.select  = (..._args: unknown[]) => mockQuery;
-mockQuery.insert  = (..._args: unknown[]) => Promise.resolve({ data: null, error: null });
-mockQuery.update  = (..._args: unknown[]) => mockQuery;
-mockQuery.eq      = (..._args: unknown[]) => mockQuery;
-mockQuery.neq     = (..._args: unknown[]) => mockQuery;
-mockQuery.single  = () => Promise.resolve({ data: null, error: null });
-
-const mockClient = {
-  from:  (_table: string) => mockQuery,
-  rpc:   async (_fn: string, _args?: unknown) => ({ data: null, error: null }),
-};
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
 
 export async function createClient() {
-  return mockClient as never;
+  const cookieStore = await cookies();
+
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            );
+          } catch {}
+        },
+      },
+    }
+  );
 }
 
 export function createAdminClient() {
-  return mockClient as never;
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
 }
